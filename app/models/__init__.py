@@ -6,6 +6,7 @@ from app.models.booking import Booking, BookingStatus
 from app.models.payment import Payment, PaymentProvider, PaymentStatus
 from app.models.site_stats import SiteStats
 from app.models.contact import ContactMessage
+from app.models.promo_code import PromoCode
 
 __all__ = [
     "User", "UserRole",
@@ -16,4 +17,5 @@ __all__ = [
     "Payment", "PaymentProvider", "PaymentStatus",
     "SiteStats",
     "ContactMessage",
+    "PromoCode",
 ]
