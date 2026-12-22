@@ -2,7 +2,7 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal
 
-from pydantic import BaseModel, EmailStr, ConfigDict, Field, computed_field
+from pydantic import BaseModel, EmailStr, ConfigDict, Field, computed_field, field_validator
 
 from app.models.booking import BookingStatus
 
@@ -16,6 +16,23 @@ class BookingCreate(BaseModel):
     num_adults: int = Field(default=1, ge=1)
     num_children: int = Field(default=0, ge=0)
     notes: str | None = None
+    # ?ref=... qiymati (frontend cookie'dan oladi). Faqat harf, raqam, "-" va "_".
+    ref_code: str | None = Field(default=None, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+    promo_code: str | None = Field(default=None, max_length=40)
+
+    @field_validator("ref_code", mode="before")
+    @classmethod
+    def _normalize_ref(cls, v):
+        if isinstance(v, str):
+            v = v.strip().lower()
+        return v or None
+
+    @field_validator("promo_code", mode="before")
+    @classmethod
+    def _normalize_promo(cls, v):
+        if isinstance(v, str):
+            v = v.strip().upper()
+        return v or None
 
 
 class BookingOut(BaseModel):
@@ -34,6 +51,10 @@ class BookingOut(BaseModel):
     currency: str
     status: BookingStatus
     notes: str | None = None
+    ref_code: str | None = None
+    promo_code: str | None = None
+    discount_percent: Decimal | None = None
+    discount_amount: Decimal | None = None
     created_at: datetime
 
     @computed_field
