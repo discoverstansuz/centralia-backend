@@ -1,21 +1,26 @@
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.database import get_db
+from app.core.i18n import localize
+from app.core.rate_limit import limit_public_form
 from app.api.deps import get_current_user_optional, get_current_user, require_admin
 from app.crud import booking as booking_crud, tour as tour_crud
 from app.models.user import User
 from app.models.booking import BookingStatus
 from app.schemas.booking import BookingCreate, BookingOut, BookingStatusUpdate
+from app.services import notify
 
 router = APIRouter(prefix="/bookings", tags=["Bookings"])
 
 
-@router.post("", response_model=BookingOut, status_code=201)
+@router.post("", response_model=BookingOut, status_code=201, dependencies=[Depends(limit_public_form)])
 def create_booking(
     data: BookingCreate,
+    background_tasks: BackgroundTasks,
     current_user: User | None = Depends(get_current_user_optional),
     db: Session = Depends(get_db),
 ):
@@ -23,7 +28,18 @@ def create_booking(
     if not tour or not tour.is_active:
         raise HTTPException(status_code=404, detail="Tur topilmadi")
 
-    booking = booking_crud.create_booking(db, data, tour, current_user.id if current_user else None)
+    option = None
+    if data.pricing_option_id:
+        option = booking_crud.find_pricing_option(tour, data.pricing_option_id)
+        if not option:
+            raise HTTPException(status_code=400, detail="Tanlangan narx turi topilmadi")
+
+    booking = booking_crud.create_booking(db, data, tour, current_user.id if current_user else None, option)
+
+    # Tur nomlari faqat uz/ru/en tillarida, boshqa tillar uchun inglizchasi olinadi
+    title_lang = data.lang if data.lang in settings.SUPPORTED_LANGUAGES else "en"
+    notice = notify.booking_notice(booking, localize(tour.title, title_lang) or tour.slug, data.lang)
+    background_tasks.add_task(notify.notify_new_booking, notice)
     return booking
 
 

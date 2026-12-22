@@ -1,3 +1,4 @@
+from decimal import Decimal
 from typing import List
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -33,6 +34,20 @@ class Settings(BaseSettings):
 
     FRONTEND_SUCCESS_URL: str = "http://localhost:3000/booking/success"
     FRONTEND_CANCEL_URL: str = "http://localhost:3000/booking/cancel"
+
+    # Bolalar narxi kattalar narxining shu qismi (saytdagi forma ham 0.5 ko'rsatadi)
+    CHILD_PRICE_RATIO: Decimal = Decimal("0.5")
+
+    # Yangi buyurtma xabarnomalari. Bo'sh qoldirilgan kanal ishlatilmaydi.
+    TELEGRAM_BOT_TOKEN: str = ""
+    TELEGRAM_CHAT_ID: str = ""
+    SMTP_HOST: str = "smtp.gmail.com"
+    SMTP_PORT: int = 587
+    SMTP_USER: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_FROM_NAME: str = "Discover Stans"
+    BOOKING_NOTIFY_EMAIL: str = ""  # bo'sh bo'lsa SMTP_USER manziliga yuboriladi
+    CONTACT_WHATSAPP_URL: str = "https://wa.me/998993434094"
 
     MEDIA_ROOT: str = "media"
     MEDIA_URL: str = "/media/"

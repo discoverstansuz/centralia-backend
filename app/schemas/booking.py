@@ -1,8 +1,8 @@
 import uuid
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
-from pydantic import BaseModel, EmailStr, ConfigDict, Field, computed_field
+from pydantic import BaseModel, EmailStr, ConfigDict, Field, computed_field, field_validator
 
 from app.models.booking import BookingStatus
 
@@ -11,11 +11,21 @@ class BookingCreate(BaseModel):
     tour_id: uuid.UUID
     full_name: str = Field(min_length=2, max_length=150)
     email: EmailStr
-    phone: str
+    phone: str = Field(min_length=5, max_length=20)
     tour_date: date
-    num_adults: int = Field(default=1, ge=1)
-    num_children: int = Field(default=0, ge=0)
-    notes: str | None = None
+    num_adults: int = Field(default=1, ge=1, le=100)
+    num_children: int = Field(default=0, ge=0, le=100)
+    notes: str | None = Field(default=None, max_length=2000)
+    pricing_option_id: str | None = None
+    lang: str = Field(default="en", max_length=5)  # mijozga yuboriladigan email tili
+
+    @field_validator("tour_date")
+    @classmethod
+    def tour_date_not_in_past(cls, value: date) -> date:
+        # Mijozning mahalliy sanasi UTC'dan bir kun orqada bo'lishi mumkin.
+        if value < datetime.now(timezone.utc).date() - timedelta(days=1):
+            raise ValueError("Sana o'tib ketgan")
+        return value
 
 
 class BookingOut(BaseModel):
