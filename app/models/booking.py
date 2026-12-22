@@ -1,6 +1,7 @@
 import enum
 import uuid
 from datetime import date
+from decimal import Decimal
 
 from sqlalchemy import String, Integer, Numeric, ForeignKey, Enum, Date, Text
 from sqlalchemy.dialects.postgresql import UUID
@@ -39,6 +40,13 @@ class Booking(UUIDPKMixin, TimestampMixin, Base):
 
     status: Mapped[BookingStatus] = mapped_column(Enum(BookingStatus), default=BookingStatus.pending)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    # Hamkorlik kuzatuvi: ?ref=... (cookie'da 30 kun saqlanadi) va bron formasidagi promo-kod
+    ref_code: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    promo_code: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
+    # Promo-kod bo'yicha berilgan chegirma (bron paytidagi holat - kod keyin o'zgarsa ham saqlanib qoladi)
+    discount_percent: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True)
+    discount_amount: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
 
     tour: Mapped["Tour"] = relationship()
     payment: Mapped["Payment"] = relationship(back_populates="booking", uselist=False, cascade="all, delete-orphan")
