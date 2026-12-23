@@ -2,7 +2,7 @@ import secrets
 import string
 import uuid
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.i18n import localize
 from app.models.booking import Booking, BookingStatus
+from app.models.promo_code import PromoCode
 from app.models.tour import Tour
 from app.schemas.booking import BookingCreate
 
@@ -34,12 +35,25 @@ def _notes_with_option(notes: str | None, option: dict | None) -> str | None:
 
 
 def create_booking(
-    db: Session, data: BookingCreate, tour: Tour, user_id: uuid.UUID | None, option: dict | None = None
+    db: Session,
+    data: BookingCreate,
+    tour: Tour,
+    user_id: uuid.UUID | None,
+    option: dict | None = None,
+    promo: PromoCode | None = None,
 ) -> Booking:
     # Narxni serverda hisoblaymiz (frontenddan kelgan narxga ishonmaymiz)
     unit_price = Decimal(str(option["price"])) if option else Decimal(tour.price)
     total = unit_price * (data.num_adults + data.num_children * settings.CHILD_PRICE_RATIO)
     total = total.quantize(Decimal("0.01"))
+
+    # Promo-kod chegirmasi ham faqat serverda, bazadagi foiz bo'yicha hisoblanadi
+    discount_percent = None
+    discount_amount = None
+    if promo:
+        discount_percent = Decimal(promo.discount_percent)
+        discount_amount = (total * discount_percent / 100).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        total = total - discount_amount
 
     booking = Booking(
         booking_number=_generate_booking_number(),
@@ -54,6 +68,10 @@ def create_booking(
         total_price=total,
         currency=option.get("currency", tour.currency) if option else tour.currency,
         notes=_notes_with_option(data.notes, option),
+        ref_code=data.ref_code,
+        promo_code=promo.code if promo else None,
+        discount_percent=discount_percent,
+        discount_amount=discount_amount,
         status=BookingStatus.pending,
     )
     db.add(booking)
@@ -104,10 +122,19 @@ def get_reviewable_booking(db: Session, user_id: uuid.UUID, tour_id: uuid.UUID) 
     return reviewable
 
 
-def list_all(db: Session, status: BookingStatus | None = None) -> list[Booking]:
+def list_all(
+    db: Session,
+    status: BookingStatus | None = None,
+    ref_code: str | None = None,
+    promo_code: str | None = None,
+) -> list[Booking]:
     query = select(Booking).order_by(Booking.created_at.desc())
     if status:
         query = query.where(Booking.status == status)
+    if ref_code:
+        query = query.where(Booking.ref_code == ref_code.strip().lower())
+    if promo_code:
+        query = query.where(Booking.promo_code == promo_code.strip().upper())
     return list(db.execute(query).scalars())
 
 

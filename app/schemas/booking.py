@@ -18,6 +18,23 @@ class BookingCreate(BaseModel):
     notes: str | None = Field(default=None, max_length=2000)
     pricing_option_id: str | None = None
     lang: str = Field(default="en", max_length=5)  # mijozga yuboriladigan email tili
+    # ?ref=... qiymati (frontend cookie'dan oladi). Faqat harf, raqam, "-" va "_".
+    ref_code: str | None = Field(default=None, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+    promo_code: str | None = Field(default=None, max_length=40)
+
+    @field_validator("ref_code", mode="before")
+    @classmethod
+    def _normalize_ref(cls, v):
+        if isinstance(v, str):
+            v = v.strip().lower()
+        return v or None
+
+    @field_validator("promo_code", mode="before")
+    @classmethod
+    def _normalize_promo(cls, v):
+        if isinstance(v, str):
+            v = v.strip().upper()
+        return v or None
 
     @field_validator("tour_date")
     @classmethod
@@ -44,6 +61,10 @@ class BookingOut(BaseModel):
     currency: str
     status: BookingStatus
     notes: str | None = None
+    ref_code: str | None = None
+    promo_code: str | None = None
+    discount_percent: Decimal | None = None
+    discount_amount: Decimal | None = None
     created_at: datetime
 
     @computed_field

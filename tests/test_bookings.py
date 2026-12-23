@@ -4,6 +4,8 @@ import pytest
 import requests
 
 from app.core.config import settings
+from app.core.database import SessionLocal
+from app.models.promo_code import PromoCode
 from app.services import notify
 
 
@@ -43,8 +45,20 @@ def test_price_comes_from_the_selected_option(client, tour, sent):
     assert "Shaxsiy" in body["notes"]
 
 
+def test_promo_code_discounts_the_selected_option(client, tour, sent):
+    with SessionLocal() as db:
+        db.add(PromoCode(code="HOTEL10", discount_percent=10))
+        db.commit()
+    body = client.post(
+        "/api/v1/bookings", json=payload(tour, pricing_option_id="private", promo_code="hotel10", ref_code="hotel")
+    ).json()
+    assert (body["discount_amount"], body["total_price"]) == ("30.13", "271.12")  # 301.25 - 10%
+    assert "HOTEL10" in sent[0][1] and "Hamkor havolasi: hotel" in sent[0][1]
+
+
 @pytest.mark.parametrize("extra, status", [
     ({"pricing_option_id": "missing"}, 400),
+    ({"promo_code": "MISSING"}, 400),
     ({"tour_date": "2020-01-01"}, 422),
     ({"phone": "1" * 21}, 422),
     ({"num_adults": 0}, 422),

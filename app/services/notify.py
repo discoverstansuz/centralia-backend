@@ -36,6 +36,8 @@ class BookingNotice:
     email: str
     phone: str
     notes: str | None
+    promo: str | None
+    ref_code: str | None
     lang: str
 
 
@@ -55,6 +57,8 @@ def booking_notice(booking: Booking, tour_title: str, lang: str) -> BookingNotic
         email=booking.email,
         phone=booking.phone,
         notes=booking.notes,
+        promo=f"{booking.promo_code} (-{booking.discount_percent}%)" if booking.promo_code else None,
+        ref_code=booking.ref_code,
         lang=lang,
     )
 
@@ -73,6 +77,10 @@ def _operator_text(n: BookingNotice) -> str:
         f"Email: {n.email}",
         f"Sayt tili: {n.lang}",
     ]
+    if n.promo:
+        lines.append(f"Promo-kod: {n.promo}")
+    if n.ref_code:
+        lines.append(f"Hamkor havolasi: {n.ref_code}")
     if n.notes:
         lines += ["", f"Izoh: {n.notes}"]
     return "\n".join(lines)
