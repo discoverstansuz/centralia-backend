@@ -13,7 +13,7 @@ def _upper(v):
 
 class PromoCodeCreate(BaseModel):
     code: str = Field(pattern=CODE_PATTERN)
-    discount_percent: Decimal = Field(default=Decimal("0"), ge=0, lt=100, decimal_places=2)
+    discount_percent: Decimal = Field(default=Decimal("0"), ge=0, lt=100)
     partner: str | None = Field(default=None, max_length=100)
     is_active: bool = True
 
@@ -24,7 +24,7 @@ class PromoCodeCreate(BaseModel):
 
 
 class PromoCodeUpdate(BaseModel):
-    discount_percent: Decimal | None = Field(default=None, ge=0, lt=100, decimal_places=2)
+    discount_percent: Decimal | None = Field(default=None, ge=0, lt=100)
     partner: str | None = Field(default=None, max_length=100)
     is_active: bool | None = None
 
