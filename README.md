@@ -155,7 +155,8 @@ alembic upgrade head
 ## Buyurtma xabarnomalari
 Yangi buyurtma tushganda operatorga Telegram va email, mijozga esa tasdiq emaili yuboriladi.
 Kerakli o'zgaruvchilar `.env.example`da: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `SMTP_USER`,
-`SMTP_PASSWORD`. Ular bo'sh bo'lsa ham buyurtma saqlanadi va admin panelda ko'rinadi.
+`SMTP_PASSWORD`. O'z domeningizdan yuborish uchun `SMTP_HOST` va `SMTP_FROM_EMAIL` ham kerak:
+oddiy Gmail hisobidan ketgan xatlar mijozda Spam'ga tushishi mumkin. Ular bo'sh bo'lsa ham buyurtma saqlanadi va admin panelda ko'rinadi.
 
 ## Testlar
 Bo'sh PostgreSQL bazasi kerak (testlar jadvallarni yaratadi va o'chiradi):
