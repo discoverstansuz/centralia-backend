@@ -1,4 +1,4 @@
-import random
+import secrets
 import string
 import uuid
 from datetime import date
@@ -7,6 +7,8 @@ from decimal import Decimal, ROUND_HALF_UP
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
+from app.core.i18n import localize
 from app.models.booking import Booking, BookingStatus
 from app.models.promo_code import PromoCode
 from app.models.tour import Tour
@@ -15,8 +17,21 @@ from app.schemas.booking import BookingCreate
 
 def _generate_booking_number() -> str:
     # Masalan: CT-7K3F91
-    suffix = "".join(random.choices(string.ascii_uppercase + string.digits, k=6))
+    suffix = "".join(secrets.choice(string.ascii_uppercase + string.digits) for _ in range(6))
     return f"CT-{suffix}"
+
+
+def find_pricing_option(tour: Tour, option_id: str) -> dict | None:
+    return next((opt for opt in tour.pricing_options or [] if opt.get("id") == option_id), None)
+
+
+def _notes_with_option(notes: str | None, option: dict | None) -> str | None:
+    """Tanlangan narx turini operator admin panelda ko'rishi uchun izohga qo'shadi."""
+    if not option:
+        return notes
+    label = localize(option.get("label"), settings.DEFAULT_LANGUAGE) or option.get("type")
+    line = f"Narx turi: {label} ({option['price']} {option.get('currency', 'USD')})"
+    return f"{line}\n{notes}" if notes else line
 
 
 def create_booking(
@@ -24,10 +39,12 @@ def create_booking(
     data: BookingCreate,
     tour: Tour,
     user_id: uuid.UUID | None,
+    option: dict | None = None,
     promo: PromoCode | None = None,
 ) -> Booking:
-    # Narxni serverda tur narxidan hisoblaymiz (frontenddan kelgan narxga ishonmaymiz)
-    total = Decimal(tour.price) * (data.num_adults + data.num_children * Decimal("0.7"))
+    # Narxni serverda hisoblaymiz (frontenddan kelgan narxga ishonmaymiz)
+    unit_price = Decimal(str(option["price"])) if option else Decimal(tour.price)
+    total = unit_price * (data.num_adults + data.num_children * settings.CHILD_PRICE_RATIO)
     total = total.quantize(Decimal("0.01"))
 
     # Promo-kod chegirmasi ham faqat serverda, bazadagi foiz bo'yicha hisoblanadi
@@ -49,8 +66,8 @@ def create_booking(
         num_adults=data.num_adults,
         num_children=data.num_children,
         total_price=total,
-        currency=tour.currency,
-        notes=data.notes,
+        currency=option.get("currency", tour.currency) if option else tour.currency,
+        notes=_notes_with_option(data.notes, option),
         ref_code=data.ref_code,
         promo_code=promo.code if promo else None,
         discount_percent=discount_percent,

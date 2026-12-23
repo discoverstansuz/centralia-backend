@@ -1,20 +1,26 @@
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.rate_limit import limit_public_form
 from app.api.deps import require_admin
 from app.crud import contact as contact_crud
 from app.schemas.contact import ContactMessageCreate, ContactMessageOut, ContactMessageUpdate
+from app.services import notify
 
 router = APIRouter(prefix="/contact-messages", tags=["Contact Messages"])
 
 
-@router.post("", response_model=ContactMessageOut, status_code=201)
-def create_contact_message(data: ContactMessageCreate, db: Session = Depends(get_db)):
+@router.post("", response_model=ContactMessageOut, status_code=201, dependencies=[Depends(limit_public_form)])
+def create_contact_message(
+    data: ContactMessageCreate, background_tasks: BackgroundTasks, db: Session = Depends(get_db)
+):
     """Sayt 'Bog'lanish' yoki 'Xizmat' formasidan kelgan xabar (login talab qilinmaydi)."""
-    return contact_crud.create_message(db, data)
+    message = contact_crud.create_message(db, data)
+    background_tasks.add_task(notify.notify_contact_message, notify.contact_text(message))
+    return message
 
 
 @router.get("", response_model=list[ContactMessageOut], dependencies=[Depends(require_admin)])

@@ -14,14 +14,16 @@ app = FastAPI(
     openapi_url="/api/openapi.json",
 )
 
-if settings.BACKEND_CORS_ORIGINS:
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=settings.BACKEND_CORS_ORIGINS,
-        allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
-    )
+# Asosiy domen har doim ruxsat etiladi: env'da unutilsa, saytdagi formalar brauzerda bloklanib qoladi.
+CORS_ORIGINS = list({*settings.BACKEND_CORS_ORIGINS, "https://discover-stans.uz", "https://www.discover-stans.uz"})
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=CORS_ORIGINS,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 app.mount(settings.MEDIA_URL, StaticFiles(directory=settings.MEDIA_ROOT, check_dir=False), name="media")
 

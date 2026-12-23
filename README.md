@@ -150,6 +150,16 @@ alembic upgrade head
 
 ## Keyingi qadamlar (tavsiya)
 - Admin panelga fayl yuklash uchun S3/local storage endpointi qo'shish
-- Email/SMS orqali booking tasdiqlash xabarnomasi (masalan Celery + Redis bilan fon vazifa)
-- Rate limiting (masalan `slowapi`) — public endpointlar uchun
-- Testlar: `pytest` + `httpx.AsyncClient`
+- SMS orqali booking tasdiqlash xabarnomasi
+
+## Buyurtma xabarnomalari
+Yangi buyurtma tushganda operatorga Telegram va email, mijozga esa tasdiq emaili yuboriladi.
+Kerakli o'zgaruvchilar `.env.example`da: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `SMTP_USER`,
+`SMTP_PASSWORD`. Ular bo'sh bo'lsa ham buyurtma saqlanadi va admin panelda ko'rinadi.
+
+## Testlar
+Bo'sh PostgreSQL bazasi kerak (testlar jadvallarni yaratadi va o'chiradi):
+```bash
+pip install -r requirements-dev.txt
+TEST_DATABASE_URL=postgresql://postgres@localhost:5432/centralia_test pytest
+```
