@@ -1,11 +1,11 @@
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.api.deps import get_current_user_optional, get_current_user, require_admin
-from app.crud import booking as booking_crud, tour as tour_crud
+from app.crud import booking as booking_crud, tour as tour_crud, promo_code as promo_code_crud
 from app.models.user import User
 from app.models.booking import BookingStatus
 from app.schemas.booking import BookingCreate, BookingOut, BookingStatusUpdate
@@ -23,7 +23,13 @@ def create_booking(
     if not tour or not tour.is_active:
         raise HTTPException(status_code=404, detail="Tur topilmadi")
 
-    booking = booking_crud.create_booking(db, data, tour, current_user.id if current_user else None)
+    promo = None
+    if data.promo_code:
+        promo = promo_code_crud.get_active_by_code(db, data.promo_code)
+        if not promo:
+            raise HTTPException(status_code=400, detail="Promo-kod noto'g'ri yoki faol emas")
+
+    booking = booking_crud.create_booking(db, data, tour, current_user.id if current_user else None, promo)
     return booking
 
 
@@ -41,8 +47,13 @@ def get_booking(booking_number: str, db: Session = Depends(get_db)):
 
 
 @router.get("", response_model=list[BookingOut], dependencies=[Depends(require_admin)])
-def list_all_bookings(status: BookingStatus | None = None, db: Session = Depends(get_db)):
-    return booking_crud.list_all(db, status)
+def list_all_bookings(
+    status: BookingStatus | None = None,
+    ref_code: str | None = Query(default=None, max_length=64),
+    promo_code: str | None = Query(default=None, max_length=40),
+    db: Session = Depends(get_db),
+):
+    return booking_crud.list_all(db, status, ref_code=ref_code, promo_code=promo_code)
 
 
 @router.patch("/{booking_id}/status", response_model=BookingOut, dependencies=[Depends(require_admin)])
