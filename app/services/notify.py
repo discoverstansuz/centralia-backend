@@ -139,26 +139,36 @@ def _customer_message(n: BookingNotice) -> tuple[str, str]:
     return subject.format(**values), body.format(**values)
 
 
+def _telegram_chat_ids() -> list[str]:
+    """TELEGRAM_CHAT_ID'da bir nechta ID vergul bilan yozilishi mumkin: "6652293553,123456789"."""
+    return [chat_id.strip() for chat_id in settings.TELEGRAM_CHAT_ID.split(",") if chat_id.strip()]
+
+
 def _send_telegram(text: str) -> None:
-    if not (settings.TELEGRAM_BOT_TOKEN and settings.TELEGRAM_CHAT_ID):
+    chat_ids = _telegram_chat_ids()
+    if not (settings.TELEGRAM_BOT_TOKEN and chat_ids):
         logger.warning("Telegram xabarnomasi sozlanmagan (TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID)")
         return
-    try:
-        response = requests.post(
-            f"https://api.telegram.org/bot{settings.TELEGRAM_BOT_TOKEN}/sendMessage",
-            json={
-                "chat_id": settings.TELEGRAM_CHAT_ID,
-                "text": text[:TELEGRAM_MAX_LENGTH],
-                "disable_web_page_preview": True,
-            },
-            timeout=TIMEOUT_SECONDS,
-        )
-    except requests.RequestException as exc:
-        # Istisno matnida bot tokeni bor URL bo'ladi, shuning uchun faqat turini yozamiz.
-        logger.error("Telegram xabari yuborilmadi: %s", type(exc).__name__)
-        return
-    if not response.ok:
-        logger.error("Telegram xabari yuborilmadi: HTTP %s %s", response.status_code, response.text[:200])
+    # Har bir qabul qiluvchiga alohida: bittasiga yuborilmasa ham qolganlariga boraveradi
+    for chat_id in chat_ids:
+        try:
+            response = requests.post(
+                f"https://api.telegram.org/bot{settings.TELEGRAM_BOT_TOKEN}/sendMessage",
+                json={
+                    "chat_id": chat_id,
+                    "text": text[:TELEGRAM_MAX_LENGTH],
+                    "disable_web_page_preview": True,
+                },
+                timeout=TIMEOUT_SECONDS,
+            )
+        except requests.RequestException as exc:
+            # Istisno matnida bot tokeni bor URL bo'ladi, shuning uchun faqat turini yozamiz.
+            logger.error("Telegram xabari yuborilmadi (%s): %s", chat_id, type(exc).__name__)
+            continue
+        if not response.ok:
+            logger.error(
+                "Telegram xabari yuborilmadi (%s): HTTP %s %s", chat_id, response.status_code, response.text[:200]
+            )
 
 
 def _send_email(to: str, subject: str, body: str, reply_to: str | None = None) -> None:
