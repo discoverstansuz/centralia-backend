@@ -97,3 +97,30 @@ def test_site_domain_is_allowed_by_cors(client):
         "Origin": "https://www.discover-stans.uz", "Access-Control-Request-Method": "POST",
     })
     assert res.headers["access-control-allow-origin"] == "https://www.discover-stans.uz"
+
+
+def test_customer_email_comes_from_the_site_domain(monkeypatch):
+    delivered = []
+
+    class FakeSMTP:
+        def __init__(self, *args, **kwargs): ...
+        def __enter__(self): return self
+        def __exit__(self, *args): ...
+        def starttls(self): ...
+        def login(self, user, password): ...
+        def send_message(self, message): delivered.append(message)
+
+    monkeypatch.setattr(notify.smtplib, "SMTP", FakeSMTP)
+    monkeypatch.setattr(settings, "SMTP_USER", "resend")
+    monkeypatch.setattr(settings, "SMTP_PASSWORD", "x")
+    monkeypatch.setattr(settings, "SMTP_FROM_EMAIL", "booking@discover-stans.uz")
+    notify.notify_new_booking(notify.BookingNotice(
+        number="CT-1", tour_title="Khiva", tour_date="2027-03-01", adults=1, children=0, total="80.00 USD",
+        full_name="Ann", email="ann@example.com", phone="+1", notes=None, promo=None, ref_code=None, lang="en",
+    ))
+    operator, customer = delivered
+    assert operator["To"] == settings.CONTACT_EMAIL and operator["Reply-To"] == "ann@example.com"
+    assert customer["To"] == "ann@example.com" and customer["Reply-To"] == settings.CONTACT_EMAIL
+    assert customer["From"] == "Discover Stans <booking@discover-stans.uz>"
+    assert customer["Message-ID"].endswith("@discover-stans.uz>") and customer["Date"]
+    assert "http" not in customer.get_content()

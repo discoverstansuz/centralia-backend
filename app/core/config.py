@@ -45,9 +45,12 @@ class Settings(BaseSettings):
     SMTP_PORT: int = 587
     SMTP_USER: str = ""
     SMTP_PASSWORD: str = ""
+    # Xat jo'natuvchisi, masalan booking@discover-stans.uz. Bo'sh bo'lsa SMTP_USER ishlatiladi.
+    SMTP_FROM_EMAIL: str = ""
     SMTP_FROM_NAME: str = "Discover Stans"
-    BOOKING_NOTIFY_EMAIL: str = ""  # bo'sh bo'lsa SMTP_USER manziliga yuboriladi
-    CONTACT_WHATSAPP_URL: str = "https://wa.me/998993434094"
+    BOOKING_NOTIFY_EMAIL: str = ""  # bo'sh bo'lsa CONTACT_EMAIL manziliga yuboriladi
+    CONTACT_EMAIL: str = "discoverstans.uz@gmail.com"  # mijoz javob yozganda shu manzilga boradi
+    CONTACT_WHATSAPP: str = "+998 99 343 40 94"
 
     MEDIA_ROOT: str = "media"
     MEDIA_URL: str = "/media/"

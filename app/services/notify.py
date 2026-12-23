@@ -9,7 +9,7 @@ import logging
 import smtplib
 from dataclasses import dataclass
 from email.message import EmailMessage
-from email.utils import formataddr
+from email.utils import formataddr, formatdate, make_msgid
 
 import requests
 
@@ -91,7 +91,7 @@ _CUSTOMER_TEXT = {
         "Booking request {number} received",
         "Hello {name},\n\nThank you for your booking request. We will check availability and contact you "
         "to confirm it. No payment has been taken.\n\n"
-        "Booking number: {number}\nTour: {tour}\nDate: {date}\nTravellers: {adults} adults, {children} children\n"
+        "Booking number: {number}\nTour: {tour}\nDate: {date}\nAdults: {adults}, children: {children}\n"
         "Total: {total}\n\nTo change anything, reply to this email or write to us on WhatsApp: {whatsapp}\n\n"
         "Discover Stans",
     ),
@@ -134,7 +134,7 @@ def _customer_message(n: BookingNotice) -> tuple[str, str]:
     subject, body = _CUSTOMER_TEXT.get(n.lang, _CUSTOMER_TEXT["en"])
     values = dict(
         number=n.number, name=n.full_name, tour=n.tour_title, date=n.tour_date,
-        adults=n.adults, children=n.children, total=n.total, whatsapp=settings.CONTACT_WHATSAPP_URL,
+        adults=n.adults, children=n.children, total=n.total, whatsapp=settings.CONTACT_WHATSAPP,
     )
     return subject.format(**values), body.format(**values)
 
@@ -168,8 +168,11 @@ def _send_email(to: str, subject: str, body: str, reply_to: str | None = None) -
     try:
         message = EmailMessage()
         message["Subject"] = subject
-        message["From"] = formataddr((settings.SMTP_FROM_NAME, settings.SMTP_USER))
+        sender = settings.SMTP_FROM_EMAIL or settings.SMTP_USER
+        message["From"] = formataddr((settings.SMTP_FROM_NAME, sender))
         message["To"] = to
+        message["Date"] = formatdate()
+        message["Message-ID"] = make_msgid(domain=sender.rpartition("@")[2])
         if reply_to:
             message["Reply-To"] = reply_to
         message.set_content(body)
@@ -184,10 +187,9 @@ def _send_email(to: str, subject: str, body: str, reply_to: str | None = None) -
 def notify_new_booking(notice: BookingNotice) -> None:
     text = _operator_text(notice)
     _send_telegram(text)
-    operator_email = settings.BOOKING_NOTIFY_EMAIL or settings.SMTP_USER
-    if operator_email:
-        _send_email(operator_email, f"Yangi buyurtma: {notice.number}", text, reply_to=notice.email)
-    _send_email(notice.email, *_customer_message(notice))
+    operator_email = settings.BOOKING_NOTIFY_EMAIL or settings.CONTACT_EMAIL
+    _send_email(operator_email, f"Yangi buyurtma: {notice.number}", text, reply_to=notice.email)
+    _send_email(notice.email, *_customer_message(notice), reply_to=settings.CONTACT_EMAIL)
 
 
 def contact_text(message: ContactMessage) -> str:
