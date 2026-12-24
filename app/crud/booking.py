@@ -25,13 +25,48 @@ def find_pricing_option(tour: Tour, option_id: str) -> dict | None:
     return next((opt for opt in tour.pricing_options or [] if opt.get("id") == option_id), None)
 
 
-def _notes_with_option(notes: str | None, option: dict | None) -> str | None:
+def _option_fits(option: dict, people: int) -> bool:
+    low, high = option.get("min_people"), option.get("max_people")
+    return (low is None or low <= people) and (high is None or people <= high)
+
+
+def match_option_to_party(tour: Tour, option: dict, adults: int, children: int) -> tuple[dict, str | None]:
+    """
+    Narx turi odam soniga ("1 person", "2 people", ...) mos kelmasa, uni moslaydi va operator uchun
+    ogohlantirish qaytaradi.
+
+    Faqat arzonroq mos narxga o'tkazamiz: mijozdan sayt ko'rsatganidan ko'p so'ralmaydi. Mos narx
+    qimmatroq yoki aniq bo'lmasa, tanlangan narx qoladi va operator mijoz bilan o'zi kelishadi.
+    Bolalar min/max hisobiga kirishi belgilanmagan, shuning uchun ikkala hisob ham qabul qilinadi.
+    """
+    if _option_fits(option, adults) or _option_fits(option, adults + children):
+        return option, None
+
+    def price_of(opt: dict) -> Decimal:
+        return Decimal(str(opt["price"]))
+
+    matches = [
+        opt for opt in tour.pricing_options or []
+        if opt.get("type") == option.get("type")
+        and opt.get("currency", "USD") == option.get("currency", "USD")
+        and _option_fits(opt, adults)
+    ]
+    party = f"{adults} katta, {children} bola"
+    if len(matches) == 1 and price_of(matches[0]) < price_of(option):
+        return matches[0], f"Narx odam soniga moslandi ({party}). Mijoz tanlagani: {_option_label(option)}"
+    return option, f"DIQQAT: tanlangan narx turi odam soniga mos emas ({party}). Narxni mijoz bilan aniqlashtiring"
+
+
+def _option_label(option: dict) -> str:
+    label = localize(option.get("label"), settings.DEFAULT_LANGUAGE) or option.get("type")
+    return f"{label} ({option['price']} {option.get('currency', 'USD')})"
+
+
+def _notes_with_option(notes: str | None, option: dict | None, warning: str | None) -> str | None:
     """Tanlangan narx turini operator admin panelda ko'rishi uchun izohga qo'shadi."""
     if not option:
         return notes
-    label = localize(option.get("label"), settings.DEFAULT_LANGUAGE) or option.get("type")
-    line = f"Narx turi: {label} ({option['price']} {option.get('currency', 'USD')})"
-    return f"{line}\n{notes}" if notes else line
+    return "\n".join(filter(None, [f"Narx turi: {_option_label(option)}", warning, notes]))
 
 
 def create_booking(
@@ -42,6 +77,10 @@ def create_booking(
     option: dict | None = None,
     promo: PromoCode | None = None,
 ) -> Booking:
+    price_warning = None
+    if option:
+        option, price_warning = match_option_to_party(tour, option, data.num_adults, data.num_children)
+
     # Narxni serverda hisoblaymiz (frontenddan kelgan narxga ishonmaymiz)
     unit_price = Decimal(str(option["price"])) if option else Decimal(tour.price)
     total = unit_price * (data.num_adults + data.num_children * settings.CHILD_PRICE_RATIO)
@@ -67,7 +106,7 @@ def create_booking(
         num_children=data.num_children,
         total_price=total,
         currency=option.get("currency", tour.currency) if option else tour.currency,
-        notes=_notes_with_option(data.notes, option),
+        notes=_notes_with_option(data.notes, option, price_warning),
         ref_code=data.ref_code,
         promo_code=promo.code if promo else None,
         discount_percent=discount_percent,

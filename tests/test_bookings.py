@@ -1,3 +1,4 @@
+import uuid
 from datetime import date, timedelta
 
 import pytest
@@ -6,6 +7,7 @@ import requests
 from app.core.config import settings
 from app.core.database import SessionLocal
 from app.models.promo_code import PromoCode
+from app.models.tour import Tour
 from app.services import notify
 
 
@@ -43,6 +45,43 @@ def test_price_comes_from_the_selected_option(client, tour, sent):
     body = client.post("/api/v1/bookings", json=payload(tour, pricing_option_id="private")).json()
     assert body["total_price"] == "301.25"  # 120.5 * 2.5
     assert "Shaxsiy" in body["notes"]
+
+
+@pytest.fixture
+def tiered_tour(client, tour):
+    """Narxi odam soniga bog'liq tur, saytdagi turlarning ko'pi kabi."""
+    def tier(option_id, price, low, high, type_="private"):
+        return {"id": option_id, "type": type_, "label": {"en": option_id}, "price": price, "currency": "USD",
+                "min_people": low, "max_people": high}
+
+    with SessionLocal() as db:
+        db.get(Tour, uuid.UUID(tour)).pricing_options = [
+            tier("solo", 6135, 1, 1), tier("two", 3395, 2, 2), tier("three", 2845, 3, 3),
+            tier("five", 2440, 5, 16), tier("shared", 500, 2, 20, "group"),
+        ]
+        db.commit()
+    return tour
+
+
+@pytest.mark.parametrize("option, adults, children, total, note", [
+    ("solo", 1, 0, "6135.00", None),
+    ("two", 2, 0, "6790.00", None),
+    ("three", 2, 1, "7112.50", None),  # bola bilan 3 kishi
+    ("solo", 2, 0, "6790.00", "moslandi"),  # saytda standart holat: "1 person" + 2 katta
+    ("solo", 2, 1, "8487.50", "moslandi"),
+    ("five", 1, 0, "2440.00", "DIQQAT"),  # to'g'ri narx qimmatroq: ko'rsatilgani qoladi
+    ("solo", 4, 0, "24540.00", "DIQQAT"),  # 4 kishiga shu turdagi narx yo'q
+    ("shared", 1, 0, "500.00", "DIQQAT"),  # guruhdan shaxsiy turga o'tkazilmaydi
+])
+def test_price_tier_follows_party_size(client, tiered_tour, sent, option, adults, children, total, note):
+    res = client.post("/api/v1/bookings", json=payload(
+        tiered_tour, pricing_option_id=option, num_adults=adults, num_children=children,
+    ))
+    assert res.status_code == 201
+    assert res.json()["total_price"] == total
+    warned = [word for word in ("moslandi", "DIQQAT") if word in sent[0][1]]
+    assert warned == ([note] if note else [])
+    assert total in sent[2][1] and "DIQQAT" not in sent[2][1]
 
 
 def test_promo_code_discounts_the_selected_option(client, tour, sent):
