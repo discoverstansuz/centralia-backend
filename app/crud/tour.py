@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.models.tour import Tour, TourItineraryDay, TourImage, TourCategory
 from app.models.geo import Country, Destination
+from app.models.content import Review
 from app.schemas.tour import TourCreate, TourUpdate, TourItineraryDayCreate, TourPricingOptionCreate
 
 
@@ -92,6 +93,15 @@ def list_tours(
 
     total = db.execute(select(func.count()).select_from(query.subquery())).scalar_one()
 
+    # Sharhi ko'p turlar birinchi, keyin "Mashhur turlar". Oxiridagi id tartibni qat'iy qiladi:
+    # ORDER BY bo'lmasa, tur sahifadan sahifaga takrorlanishi yoki umuman ko'rinmay qolishi mumkin.
+    review_count = (
+        select(func.count(Review.id))
+        .where(Review.tour_id == Tour.id, Review.is_published == True)  # noqa: E712
+        .correlate(Tour)
+        .scalar_subquery()
+    )
+    query = query.order_by(review_count.desc(), Tour.is_featured.desc(), Tour.created_at, Tour.id)
     query = query.offset((page - 1) * page_size).limit(page_size)
     items = list(db.execute(query).scalars().unique())
     return items, total
